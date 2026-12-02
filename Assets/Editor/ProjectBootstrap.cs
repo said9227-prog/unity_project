@@ -107,8 +107,8 @@ namespace AlAwniLab.Build
                 "Sprites/Default"
             };
 
-            var gs = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>("ProjectSettings/GraphicsSettings.asset");
-            if (gs == null) { Debug.LogWarning("[ProjectBootstrap] GraphicsSettings asset not found; shaders not pinned."); return; }
+            var gs = GraphicsSettings.GetGraphicsSettings();
+            if (gs == null) { Debug.LogWarning("[ProjectBootstrap] GraphicsSettings not available; shaders not pinned."); return; }
 
             var so = new SerializedObject(gs);
             var list = so.FindProperty("m_AlwaysIncludedShaders");
@@ -126,6 +126,7 @@ namespace AlAwniLab.Build
                 list.GetArrayElementAtIndex(list.arraySize - 1).objectReferenceValue = shader;
             }
             so.ApplyModifiedProperties();
+            EditorUtility.SetDirty(gs);
         }
     }
 }

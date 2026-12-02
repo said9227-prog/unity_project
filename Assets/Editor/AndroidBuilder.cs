@@ -40,12 +40,17 @@ namespace AlAwniLab.Build
 
                 ConfigurePlayer();
 
-                string outDir = GetArg("-customBuildPath");
-                if (string.IsNullOrEmpty(outDir)) outDir = Path.Combine(projectRoot, "Build", "Android");
-                Directory.CreateDirectory(outDir);
                 string name = GetArg("-customBuildName");
                 if (string.IsNullOrEmpty(name)) name = ApkName;
-                string output = Path.Combine(outDir, name + ".apk");
+
+                string output = GetArg("-customBuildPath");
+                if (string.IsNullOrEmpty(output))
+                    output = Path.Combine(projectRoot, "Build", "Android", name + ".apk");
+                else if (Directory.Exists(output) || !output.EndsWith(".apk", StringComparison.OrdinalIgnoreCase))
+                    output = Path.Combine(output, name + ".apk");
+
+                string outDir = Path.GetDirectoryName(output);
+                if (!string.IsNullOrEmpty(outDir)) Directory.CreateDirectory(outDir);
                 log.AppendLine("Output: " + output);
 
                 var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();

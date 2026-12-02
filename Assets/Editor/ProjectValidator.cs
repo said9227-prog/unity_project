@@ -62,9 +62,10 @@ namespace AlAwniLab.Build
             ok &= Require<ProjectileController>("Assets/Prefabs/TankProjectile.prefab");
             ok &= Require<ExplosionController>("Assets/Prefabs/Explosion.prefab");
 
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
             foreach (var s in Scenes)
             {
-                if (!File.Exists(s)) { Debug.LogError("[Validator] Scene file missing: " + s); ok = false; continue; }
+                if (!File.Exists(Path.Combine(projectRoot, s))) { Debug.LogError("[Validator] Scene file missing: " + s); ok = false; continue; }
                 var scene = EditorSceneManager.OpenScene(s, OpenSceneMode.Single);
                 if (!scene.IsValid() || scene.rootCount == 0)
                 {
