@@ -1,0 +1,124 @@
+name: Unity Android Build
+
+# The Unity project lives in the repository root (the contents of
+# assets/unity_project were uploaded to the repository root).
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+    paths-ignore:
+      - '**.md'
+
+concurrency:
+  group: unity-android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UNITY_VERSION: 2022.3.45f1
+  BUILD_NAME: TANK-COMMANDER-3D
+  APK_PATH: Build/Android/TANK-COMMANDER-3D.apk
+
+jobs:
+  build-android:
+    name: Build Android APK (Unity 2022.3.45f1, IL2CPP, ARM64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Verify Unity license secrets are configured
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          if [ -z "$UNITY_EMAIL" ] || [ -z "$UNITY_PASSWORD" ]; then
+            echo "::error::Secrets UNITY_EMAIL and UNITY_PASSWORD are required. See README.md (GitHub Actions section)."
+            exit 1
+          fi
+          if [ -z "$UNITY_LICENSE" ] && [ -z "$UNITY_SERIAL" ]; then
+            echo "::error::Provide UNITY_LICENSE (Personal .ulf contents) or UNITY_SERIAL (Plus/Pro). Unity licensing is required."
+            exit 1
+          fi
+          echo "Unity license secrets are present."
+
+      - name: Free disk space on the runner
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: false
+          docker-images: false
+          swap-storage: true
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Cache Unity Library
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-Android-${{ hashFiles('Packages/manifest.json', 'ProjectSettings/ProjectVersion.txt') }}
+          restore-keys: |
+            Library-Android-
+
+      - name: Build Android APK with GameCI
+        id: build
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: .
+          unityVersion: ${{ env.UNITY_VERSION }}
+          targetPlatform: Android
+          androidExportType: androidPackage
+          buildsPath: Build
+          buildName: ${{ env.BUILD_NAME }}
+          buildMethod: AlAwniLab.Build.AndroidBuilder.Build
+          allowDirtyBuild: true
+
+      - name: Fix file ownership of build output
+        if: always()
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" Build 2>/dev/null || true
+          echo "--- Build directory ---"
+          ls -laR Build 2>/dev/null || echo "Build directory does not exist"
+
+      - name: Verify APK exists
+        run: |
+          if [ ! -f "${APK_PATH}" ]; then
+            echo "::error::APK not found at ${APK_PATH}. The Unity build failed or produced no APK. Check the Unity log above and the uploaded build logs."
+            exit 1
+          fi
+          ls -lh "${APK_PATH}"
+          SIZE=$(stat -c%s "${APK_PATH}")
+          if [ "$SIZE" -lt 1000000 ]; then
+            echo "::error::APK is suspiciously small (${SIZE} bytes)."
+            exit 1
+          fi
+          echo "APK verified: ${APK_PATH} (${SIZE} bytes)"
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TANK-COMMANDER-BUILD-LOGS
+          path: |
+            Build/logs/
+          if-no-files-found: warn
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TANK-COMMANDER-ANDROID-APK
+          path: ${{ env.APK_PATH }}
+          if-no-files-found: error
+          retention-days: 30
